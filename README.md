@@ -106,6 +106,13 @@ Nページ(Nは4の倍数)= N/4 枚のシート。シートk(外側=0)の各面�
   - `cli.py`: argparse CLI
   - `samplegen.py`: 合成スキャンPDF生成(テスト・デモ用)
 
+## ライセンス
+
+- 本体 booklet-unbind: **AGPL-3.0-only**(`LICENSE`)
+- 依存 [PyMuPDF](https://pymupdf.readthedocs.io/): AGPL-3.0 または Artifex 商用(デュアル)
+
+AGPL の依存(pymupdf)の扱いをクリアにするためAGPL-3.0にしました。
+
 ## テスト
 
 ```bash
