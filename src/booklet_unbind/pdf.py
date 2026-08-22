@@ -52,6 +52,22 @@ def resolve_orientation(src_path: str, orientation: str) -> str:
     return "landscape" if r.height > r.width else "portrait"
 
 
+def _geometry(orientation: str, face: str, start_end: str, rotate: int, rotate_all: int):
+    """Resolve (crop-half, display-rotation) for one slot.
+
+    Single source of truth for the geometry; both ``make_output`` and ``--plan``
+    route through it so they can't drift apart.
+    """
+    scan_rot = (rotate + rotate_all) % 360
+    raw_se = _opposite(start_end) if scan_rot == 180 else start_end
+    if orientation == "portrait":  # halves are left/right; start on the right
+        half = "right" if raw_se == "S" else "left"
+    else:  # halves are top/bottom; start on the top
+        half = "top" if raw_se == "S" else "bottom"
+    show_rot = (scan_rot + _base_rotation(orientation, face)) % 360
+    return half, show_rot
+
+
 def make_output(
     src_path: str,
     dst_path: str,
@@ -83,23 +99,17 @@ def make_output(
         for s in slots:
             page = src.load_page(s.input_index)
             mb = page.mediabox
+            half, show_rot = _geometry(ori, s.face, s.start_end, s.rotate, rotate_all)
             midx = (mb.x0 + mb.x1) / 2.0
             midy = (mb.y0 + mb.y1) / 2.0
-            # scan-flip rotation (from ADF/feed direction): drives the half-mirror
-            scan_rot = (s.rotate + rotate_all) % 360
-            raw_se = _opposite(s.start_end) if scan_rot == 180 else s.start_end
-            if ori == "portrait":  # halves are left/right; start on the right
-                clip = fitz.Rect(mb.x0, mb.y0, midx, mb.y1) if raw_se == "E" else fitz.Rect(
-                    midx, mb.y0, mb.x1, mb.y1
-                )
-            else:  # halves are top/bottom; start on the top
-                clip = (
-                    fitz.Rect(mb.x0, mb.y0, mb.x1, midy)
-                    if raw_se == "S"
-                    else fitz.Rect(mb.x0, midy, mb.x1, mb.y1)
-                )
-            # display rotation = scan-flip rotation + inherent landscape mirror
-            show_rot = (scan_rot + _base_rotation(ori, s.face)) % 360
+            if half == "left":
+                clip = fitz.Rect(mb.x0, mb.y0, midx, mb.y1)
+            elif half == "right":
+                clip = fitz.Rect(midx, mb.y0, mb.x1, mb.y1)
+            elif half == "top":
+                clip = fitz.Rect(mb.x0, mb.y0, mb.x1, midy)
+            else:  # bottom
+                clip = fitz.Rect(mb.x0, midy, mb.x1, mb.y1)
             pg = dst.new_page(width=W, height=H)
             pg.show_pdf_page(
                 fitz.Rect(0, 0, W, H), src, s.input_index, clip=clip, rotate=show_rot
@@ -109,61 +119,3 @@ def make_output(
         src.close()
     return len(slots)
 
-
-# ---------------------------------------------------------------------------
-# best-effort inside-face orientation detection (--infer-sheets)
-# ---------------------------------------------------------------------------
-
-def _top_bottom_ink(page) -> tuple[float, float]:
-    """Fraction of dark pixels in the top and bottom 20% bands of a page.
-
-    Upright pages put body text toward the top and leave a comparatively empty
-    bottom margin, so upright pages tend to have higher top-band ink density.
-    """
-    pix = page.get_pixmap(
-        matrix=fitz.Matrix(0.15, 0.15), alpha=False, colorspace=fitz.csGRAY
-    )
-    w, h = pix.width, pix.height
-    n = w * h
-    if n == 0:
-        return 0.0, 0.0
-    band = max(1, int(h * 0.2))
-    top = bottom = 0
-    s = pix.samples
-    for y in range(band):
-        row = y * w
-        for x in range(w):
-            if s[row + x] < 128:
-                top += 1
-    for y in range(h - band, h):
-        row = y * w
-        for x in range(w):
-            if s[row + x] < 128:
-                bottom += 1
-    return top / (w * band), bottom / (w * band)
-
-
-def infer_back_rotate(src_path: str, swap_faces: bool = False) -> int:
-    """Guess whether inside-face scans are upside-down (0 or 180).
-
-    Best-effort: compares mean top-minus-bottom asymmetry of covers faces
-    against inside faces.
-    """
-    doc = fitz.open(src_path)
-    try:
-        asym = []
-        for i in range(doc.page_count):
-            t, b = _top_bottom_ink(doc.load_page(i))
-            asym.append(t - b)
-        if doc.page_count < 2:
-            return 0
-        front_idx = 1 if swap_faces else 0
-        front = asym[front_idx::2]
-        back = asym[1 - front_idx::2]
-        if not front or not back:
-            return 0
-        mf = sum(front) / len(front)
-        mb = sum(back) / len(back)
-        return 180 if (mf - mb) > 0.005 else 0
-    finally:
-        doc.close()

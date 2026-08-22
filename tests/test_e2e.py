@@ -82,15 +82,6 @@ def test_e2e_auto_orientation_landscape(tmp_path):
     _check_output(out, 12, "landscape")
 
 
-def test_infer_back_rotate(tmp_path):
-    up = str(tmp_path / "up.pdf")
-    flat = str(tmp_path / "flat.pdf")
-    samplegen.generate(16, up, back_upside_down=True)
-    samplegen.generate(16, flat, back_upside_down=False)
-    assert pdf.infer_back_rotate(up) == 180
-    assert pdf.infer_back_rotate(flat) == 0
-
-
 @pytest.mark.parametrize("orientation", ["portrait", "landscape"])
 def test_rotate_all_global_only(tmp_path, orientation):
     """A globally-flipped scan (uniform, no extra back flip) needs --rotate-all 180."""

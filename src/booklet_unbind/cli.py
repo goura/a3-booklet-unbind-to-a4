@@ -52,11 +52,6 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     sp.add_argument(
-        "--infer-sheets",
-        action="store_true",
-        help="best-effort auto-detect --back-rotate by comparing front/back ink density",
-    )
-    sp.add_argument(
         "--swap-faces",
         action="store_true",
         help="use if your ADF emits inside-face as even pages instead of covers-face",
@@ -78,8 +73,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def run_split(args) -> int:
-    import pymupdf as fitz
-
     with fitz.open(args.input) as src:
         n_in = src.page_count
 
@@ -103,9 +96,6 @@ def run_split(args) -> int:
         )
 
     back_rotate = args.back_rotate
-    if args.infer_sheets:
-        back_rotate = pdf.infer_back_rotate(args.input, swap_faces=args.swap_faces)
-        print(f"info: inferred --back-rotate {back_rotate}")
 
     slots = core.make_slots(n, back_rotate=back_rotate, swap_faces=args.swap_faces)
     ori = pdf.resolve_orientation(args.input, args.orientation)
@@ -118,14 +108,8 @@ def run_split(args) -> int:
         )
         print("# page  <-  scan.page  half  rotate(total)")
         for s in slots:
-            rot = (s.rotate + rotate_all + pdf._base_rotation(ori, s.face)) % 360
-            # display the RAW half that is actually cropped (accounts for scan-flip)
-            scan_rot = (s.rotate + rotate_all) % 360
-            raw_se = ("E" if s.start_end == "S" else "S") if scan_rot == 180 else s.start_end
-            half = ("right" if raw_se == "S" else "left ") if ori == "portrait" else (
-                "top   " if raw_se == "S" else "bottom"
-            )
-            print(f"  {s.page:>4}  <-  {s.input_index:>4}  {half}  {rot}deg")
+            half, rot = pdf._geometry(ori, s.face, s.start_end, s.rotate, rotate_all)
+            print(f"  {s.page:>4}  <-  {s.input_index:>4}  {half:<6} {rot}deg")
         return 0
 
     pdf.make_output(
