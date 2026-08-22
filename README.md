@@ -9,12 +9,25 @@
 ## 動かす
 
 ```bash
-# uv
-uv run booklet-unbind split -i scan.pdf -o out.pdf
+# uv(リポジトリ内で)
+uv run booklet-unbind -i scan.pdf -o out.pdf
 
-# uvx
-uvx --from . booklet-unbind split -i scan.pdf -o out.pdf
+# uvx(公開リポジトリからその場で実行、チェックアウト不要)
+uvx --from "git+https://github.com/goura/a3-booklet-unbind-to-a4" booklet-unbind -i scan.pdf -o out.pdf
 ```
+
+### もっと楽に: 一度インストールして `booklet-unbind` で呼ぶ
+
+よく使うなら毎回 `uvx --from ...` と打つより、PATH に固定インストールするのが楽です。
+
+```bash
+uv tool install --from "git+https://github.com/goura/a3-booklet-unbind-to-a4" booklet-unbind
+
+# 以後、普通のコマンドとして実行できる
+booklet-unbind -i scan.pdf -o out.pdf
+```
+
+> PyPI に公開すれば、`uvx --from git+...` の部分が不要になり `uvx booklet-unbind` や `uv tool install booklet-unbind` だけで動くようになります。
 
 ## 前提(読み方の規約)
 
@@ -23,10 +36,10 @@ uvx --from . booklet-unbind split -i scan.pdf -o out.pdf
 - ページ 2k  : シートkの「表」= 表紙面(冊子を閉じた外面)
 - ページ 2k+1: シートkの「裏」= 内側面
 
-つまり入力PDFは、A3シートを1枚ずつ「表(表紙面)→裏(内側面)」の順で並べたものです
+入力PDFは、A3シートを1枚ずつ「表(表紙面)→裏(内側面)」の順で並べたものを想定します。
 (A3 1枚目表, A3 1枚目裏, A3 2枚目表, A3 2枚目裏, …)。
 
-この前提が崩れる場合は `--swap-faces` で表裏の解釈を入れ替えられます。
+この想定が崩れる場合は `--swap-faces` で表裏の解釈を入れ替えられます。
 
 どの半面に表紙(1)/裏表紙(N)が来るか(縦: 右/左, 横: 上/下)はページ向きで決まり、基本的には自動処理されます。
 
@@ -37,9 +50,9 @@ uvx --from . booklet-unbind split -i scan.pdf -o out.pdf
 | `-i, --input` | 入力PDF(必須) |
 | `-o, --output` | 出力PDF(デフォルト `out.pdf`) |
 | `-n, --num-pages` | 冊子の総ページ数。省略時は入力ページ数×2で導出 |
-| `--back-rotate {0,180}` | 裏面(内側)スキャンの回転補正。ADFが補正済みなら `0`、裏が上下逆に出るなら `180`(既定 `0`) |
-| `--rotate-all {0,180}` | **全ページ**を180°反転。スキャナのフィード方向・投入の向きで決まる(既定 `0`) |
-| `--orientation {auto,portrait,landscape}` | 出力ページの向き。`auto`(既定)はシートの縦横比で判定 |
+| `--back-rotate {0,180}` | 裏面(内側)スキャンの回転補正。ADFが補正済みなら `0`、裏が上下逆に出るなら `180`(デフォルト `0`) |
+| `--rotate-all {0,180}` | **全ページ**を180°反転。スキャナのフィード方向・投入の向きで決まる(デフォルト `0`) |
+| `--orientation {auto,portrait,landscape}` | 出力ページの向き。`auto`(デフォルト)はシートの縦横比で判定 |
 | `--swap-faces` | 入力の偶数ページが内側面になる機種の場合 |
 | `--plan` | ページ対応表を表示して終了(実行せず確認) |
 
@@ -48,24 +61,18 @@ uvx --from . booklet-unbind split -i scan.pdf -o out.pdf
 ページの向きは互いに独立な2つの回転軸で決まります。
 
 1. **`--rotate-all`(全体の天地)** — スキャナのフィード方向・投入の仕方で決まります。
-   「1頁目側を先頭にして」オートフィーダーに投入する場合、多くは天地が逆に出ます。
-   → 結果が全体逆さまなら `--rotate-all 180`を試してください
+   → もし結果が全体逆さまなら `--rotate-all 180`を試してください
 2. **`--back-rotate`(裏面のみ)** — 両面スキャナが裏面(内側)を補正しているかどうか。
-   → 裏面ページだけ逆さまなら `--back-rotate 180`を試してください
-
-どちらもインク密度からの自動検出は**できない**(反転しても半ページ内の配置は変わらないため)ので、
-目視で決めて明示してください。
-なお実例(プレゼン冊子・横)では、この2つの手動フラグは**不要**でした(向き・裏面とも自動で正しく処理されました)。
+   → もし裏面ページだけ逆さまなら `--back-rotate 180`を試してください
 
 ```bash
 # プレゼン(横)で全ページ逆さまなら
-uv run booklet-unbind split -i scan.pdf -o out.pdf --rotate-all 180 --back-rotate 180
+booklet-unbind -i scan.pdf -o out.pdf --rotate-all 180 --back-rotate 180
 ```
 
 ### ページ向き(縦/横)の自動判定
 
-中のページが **A4縦** か **A4横** かでシートの割り方が変わります。`--orientation auto` がシートの
-縦横比から自動判定します。
+中のページが A4縦 か A4横 かでシートの割り方が変わります。`--orientation auto` の場合はシートの縦横比から自動判定します。
 
 | 出力ページ | シート形状 | 分割方向 | 位置関係 |
 |---|---|---|---|
@@ -75,9 +82,7 @@ uv run booklet-unbind split -i scan.pdf -o out.pdf --rotate-all 180 --back-rotat
 ここで **S**(start)=綴じの先頭側ページ(表紙=1, 中ページ=2,…)、**E**(end)=末尾側
 ページ(裏表紙=N, …)。手動指定したい場合は `--orientation portrait|landscape`。
 
-なお、**横(A4横)** ブックレットはシートの表と裏が水平折りの鏡像になるため、**表紙面のコンテンツは
-内側面に対して構造的に180°回っています**。これはフラグではなくレイアウト仕様として自動で補正され
-ます(縦には影響しません)。このため横ブックレットは回転フラグなしの既定で正しく出力されます。
+なお、**横(A4横)** ブックレットはシートの表と裏が水平折りの鏡像になるため、**表紙面のコンテンツは内側面に対して構造的に180°回っています**。これはフラグではなくレイアウト仕様として自動で補正されます(縦には影響しません)。このため横ブックレットは回転フラグなしの既定で正しく出力されます。
 
 ## 中綴じのシグネチャ(ページ対応)
 

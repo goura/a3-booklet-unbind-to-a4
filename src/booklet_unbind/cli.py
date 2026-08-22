@@ -18,18 +18,16 @@ def build_parser() -> argparse.ArgumentParser:
             "A4 booklet) back into a single ordered A4 PDF."
         ),
     )
-    sub = p.add_subparsers(dest="command", required=True)
-    sp = sub.add_parser("split", help="split A3 scans into ordered A4 pages")
-    sp.add_argument("-i", "--input", required=True, help="input PDF (scanned A3 sheets)")
-    sp.add_argument("-o", "--output", default="out.pdf", help="output PDF path")
-    sp.add_argument(
+    p.add_argument("-i", "--input", required=True, help="input PDF (scanned A3 sheets)")
+    p.add_argument("-o", "--output", default="out.pdf", help="output PDF path")
+    p.add_argument(
         "-n",
         "--num-pages",
         type=int,
         default=None,
         help="total A4 pages in the booklet (default: 2 x input page count)",
     )
-    sp.add_argument(
+    p.add_argument(
         "--back-rotate",
         type=int,
         choices=[0, 180],
@@ -39,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
             "0 if your ADF compensates, 180 if the back pages come out upside-down"
         ),
     )
-    sp.add_argument(
+    p.add_argument(
         "--rotate-all",
         type=int,
         choices=[0, 180],
@@ -51,12 +49,12 @@ def build_parser() -> argparse.ArgumentParser:
             "with --rotate-all 180"
         ),
     )
-    sp.add_argument(
+    p.add_argument(
         "--swap-faces",
         action="store_true",
         help="use if your ADF emits inside-face as even pages instead of covers-face",
     )
-    sp.add_argument(
+    p.add_argument(
         "--orientation",
         choices=["auto", "portrait", "landscape"],
         default="auto",
@@ -66,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
             "taller-than-wide sheets -> landscape pages (split top/bottom)"
         ),
     )
-    sp.add_argument(
+    p.add_argument(
         "--plan", action="store_true", help="print the page mapping plan and exit"
     )
     return p
@@ -121,9 +119,7 @@ def run_split(args) -> int:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "split":
-        return run_split(args)
-    return 0
+    return run_split(args)
 
 
 if __name__ == "__main__":  # pragma: no cover
