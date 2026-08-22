@@ -1,0 +1,24 @@
+[project]
+name = "booklet-unbind"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Kazuhiro Ogura", email = "goura@goura.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pymupdf>=1.28.2",
+]
+
+[project.scripts]
+booklet-unbind = "booklet_unbind:main"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
