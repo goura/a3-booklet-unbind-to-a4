@@ -128,6 +128,73 @@ def test_without_rotate_all_global_flip_is_upside_down(tmp_path):
         doc.close()
 
 
+@pytest.mark.parametrize("protp", [0, 180])
+def test_page_rotation_attribute_is_ignored_for_half_split(tmp_path, protp):
+    """ADF scans often carry /Rotate 180; the split must follow the DISPLAYED halves."""
+    src = str(tmp_path / f"rot{protp}.pdf")
+    out = str(tmp_path / f"out{protp}.pdf")
+    # user-like scan: raw = samplegen baked `protp`, /Rotate attr = protp
+    plain = str(tmp_path / "plain.pdf")
+    samplegen.generate(12, plain)
+    d0 = fitz.open(plain)
+    doc = fitz.open()
+    for i in range(d0.page_count):
+        r = d0.load_page(i).rect
+        np = doc.new_page(width=r.width, height=r.height)
+        np.show_pdf_page(fitz.Rect(0, 0, r.width, r.height), d0, i, rotate=protp)
+        doc.load_page(i).set_rotation(protp)
+    d0.close()
+    doc.save(src)
+    doc.close()
+    pdf.make_output(src, out, core.make_slots(12, back_rotate=0))
+    _check_output(out, 12, "portrait")
+
+
+@pytest.mark.parametrize("protp", [90, 270])
+def test_page_rotation_90_270_split_follows_display(tmp_path, protp):
+    """/Rotate 90/270: output halves must match the VIEWER's displayed halves (pixels)."""
+    src = str(tmp_path / f"rot{protp}.pdf")
+    out = str(tmp_path / f"out{protp}.pdf")
+    # raw = samplegen baked `protp` into a matching-aspect page (rotated 90 => scaled),
+    # /Rotate attr = protp.  The display is then samplegen rotated 2*protp (180): the
+    # whole scan reads upside down, so the user corrects with --rotate-all 180.
+    plain = str(tmp_path / "plain.pdf")
+    samplegen.generate(12, plain)
+    d0 = fitz.open(plain)
+    doc = fitz.open()
+    for i in range(d0.page_count):
+        r = d0.load_page(i).rect
+        np = doc.new_page(width=r.width, height=r.height)
+        np.show_pdf_page(fitz.Rect(0, 0, r.width, r.height), d0, i, rotate=protp)
+        doc.load_page(i).set_rotation(protp)
+    d0.close()
+    doc.save(src)
+    doc.close()
+    pdf.make_output(src, out, core.make_slots(12, back_rotate=0), rotate_all=180)
+
+    # every output page must equal the viewer's displayed half it claims
+    d = fitz.open(src)
+    o = fitz.open(out)
+    try:
+        for s in core.make_slots(12, back_rotate=0):
+            half, _ = pdf._geometry("landscape", s.face, s.start_end, s.rotate, 180)
+            page = d.load_page(s.input_index)
+            r = page.rect  # displayed rect
+            clip = (
+                fitz.Rect(r.x0, r.y0, r.x1, r.y0 + r.height / 2)
+                if half == "top"
+                else fitz.Rect(r.x0, r.y0 + r.height / 2, r.x1, r.y1)
+            )
+            gt = page.get_pixmap(dpi=36, clip=clip, colorspace=fitz.csRGB)
+            op = o.load_page(s.page - 1).get_pixmap(dpi=36, colorspace=fitz.csRGB)
+            assert op.width == gt.width and op.height == gt.height, f"page {s.page}: size"
+            diff = sum(abs(x - y) for x, y in zip(op.samples, gt.samples)) / len(gt.samples)
+            assert diff < 3, f"page {s.page}: half {half} mismatch (diff={diff:.2f})"
+    finally:
+        d.close()
+        o.close()
+
+
 def test_wrong_back_rotate_is_flagged_by_orientation_check(tmp_path):
     """Prove the orientation check has teeth: wrong rotate leaves inside pages low."""
     src = str(tmp_path / "scan_upsidedown.pdf")

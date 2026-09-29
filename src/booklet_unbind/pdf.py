@@ -98,10 +98,22 @@ def make_output(
         dst = fitz.open()
         for s in slots:
             page = src.load_page(s.input_index)
+            protp = page.rotation  # viewer display = raw rotated by this
+            page.set_rotation(0)  # show_pdf_page works in raw coords only
             mb = page.mediabox
             half, show_rot = _geometry(ori, s.face, s.start_end, s.rotate, rotate_all)
             midx = (mb.x0 + mb.x1) / 2.0
             midy = (mb.y0 + mb.y1) / 2.0
+            # plan halves are in DISPLAY space; map them to raw halves
+            if protp == 180:
+                half = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}[half]
+            elif protp == 90:
+                half = {"top": "right", "bottom": "left", "left": "bottom", "right": "top"}[half]
+            elif protp == 270:
+                half = {"top": "left", "bottom": "right", "left": "top", "right": "bottom"}[half]
+            elif protp != 0:
+                raise ValueError(f"scan page {s.input_index} has unsupported /Rotate {protp}")
+            show_rot = (show_rot + protp) % 360
             if half == "left":
                 clip = fitz.Rect(mb.x0, mb.y0, midx, mb.y1)
             elif half == "right":
@@ -114,8 +126,8 @@ def make_output(
             pg.show_pdf_page(
                 fitz.Rect(0, 0, W, H), src, s.input_index, clip=clip, rotate=show_rot
             )
+            page.set_rotation(protp)  # set_rotation persists in the doc; restore
         dst.save(dst_path)
     finally:
         src.close()
     return len(slots)
-
