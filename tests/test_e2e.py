@@ -195,6 +195,26 @@ def test_page_rotation_90_270_split_follows_display(tmp_path, protp):
         o.close()
 
 
+@pytest.mark.parametrize("orientation", ["portrait", "landscape"])
+def test_rotate_all_90_sideways_scan(tmp_path, orientation):
+    """Sheets scanned sideways (content turned 90 CCW) are fixed by --rotate-all 90."""
+    plain = str(tmp_path / "plain.pdf")
+    src = str(tmp_path / "sideways.pdf")
+    out = str(tmp_path / "out.pdf")
+    samplegen.generate(12, plain, back_upside_down=True, page_orientation=orientation)
+    d0 = fitz.open(plain)
+    doc = fitz.open()
+    for i in range(d0.page_count):
+        r = d0.load_page(i).rect
+        np = doc.new_page(width=r.height, height=r.width)
+        np.show_pdf_page(np.rect, d0, i, rotate=90)  # bake a 90deg turn into raw pixels
+    d0.close()
+    doc.save(src)
+    doc.close()
+    pdf.make_output(src, out, core.make_slots(12, back_rotate=180), rotate_all=90)
+    _check_output(out, 12, orientation)
+
+
 def test_wrong_back_rotate_is_flagged_by_orientation_check(tmp_path):
     """Prove the orientation check has teeth: wrong rotate leaves inside pages low."""
     src = str(tmp_path / "scan_upsidedown.pdf")

@@ -40,13 +40,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--rotate-all",
         type=int,
-        choices=[0, 180],
+        choices=[0, 90, 180, 270],
         default=0,
         help=(
-            "global 180-degree flip applied to EVERY page.  Determined by the "
-            "scanner's feed direction / how you loaded the stack, NOT by booklet "
-            "structure, so it is manual: if the whole result is upside down, rerun "
-            "with --rotate-all 180"
+            "degrees clockwise to rotate EVERY scanned sheet before splitting "
+            "(90/270 for sheets scanned sideways, 180 to flip the whole result).  "
+            "Determined by the scanner's feed direction / how you loaded the stack, "
+            "NOT by booklet structure, so it is manual: if the result is upside "
+            "down rerun with --rotate-all 180; sideways -> 90 or 270"
         ),
     )
     p.add_argument(
@@ -96,7 +97,7 @@ def run_split(args) -> int:
     back_rotate = args.back_rotate
 
     slots = core.make_slots(n, back_rotate=back_rotate, swap_faces=args.swap_faces)
-    ori = pdf.resolve_orientation(args.input, args.orientation)
+    ori = pdf.resolve_orientation(args.input, args.orientation, args.rotate_all)
     rotate_all = args.rotate_all
 
     if args.plan:
@@ -105,8 +106,9 @@ def run_split(args) -> int:
             f"(orient={ori}, back_rotate={back_rotate}, rotate_all={rotate_all})"
         )
         print("# page  <-  scan.page  half  rotate(total)")
+        geom_ra = 0 if rotate_all in (90, 270) else rotate_all
         for s in slots:
-            half, rot = pdf._geometry(ori, s.face, s.start_end, s.rotate, rotate_all)
+            half, rot = pdf._geometry(ori, s.face, s.start_end, s.rotate, geom_ra)
             print(f"  {s.page:>4}  <-  {s.input_index:>4}  {half:<6} {rot}deg")
         return 0
 
