@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 import pymupdf as fitz
@@ -72,8 +73,47 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def run_split(args) -> int:
-    with fitz.open(args.input) as src:
-        n_in = src.page_count
+    if not os.path.exists(args.input):
+        sys.stderr.write(f"error: input PDF does not exist: {args.input}\n")
+        return 2
+    if not os.path.isfile(args.input):
+        sys.stderr.write(f"error: input PDF is not a file: {args.input}\n")
+        return 2
+
+    try:
+        with fitz.open(args.input) as src:
+            n_in = src.page_count
+    except FileNotFoundError:
+        sys.stderr.write(f"error: input PDF does not exist: {args.input}\n")
+        return 2
+    except PermissionError:
+        sys.stderr.write(f"error: cannot read input PDF: {args.input}\n")
+        return 2
+    except fitz.FileDataError:
+        sys.stderr.write(f"error: input PDF is invalid or unreadable: {args.input}\n")
+        return 2
+    except OSError as e:
+        sys.stderr.write(f"error: cannot read input PDF: {args.input} ({e})\n")
+        return 2
+
+    if n_in == 0:
+        sys.stderr.write(f"error: input PDF has no pages: {args.input}\n")
+        return 2
+
+    if not args.plan:
+        try:
+            same_output = os.path.samefile(args.input, args.output)
+        except FileNotFoundError:
+            same_output = os.path.normcase(os.path.abspath(args.input)) == os.path.normcase(
+                os.path.abspath(args.output)
+            )
+        except OSError:
+            same_output = os.path.normcase(os.path.abspath(args.input)) == os.path.normcase(
+                os.path.abspath(args.output)
+            )
+        if same_output:
+            sys.stderr.write("error: output PDF path must differ from input PDF path\n")
+            return 2
 
     try:
         n = core.resolve_page_count(n_in, args.num_pages)
@@ -96,8 +136,21 @@ def run_split(args) -> int:
 
     back_rotate = args.back_rotate
 
-    slots = core.make_slots(n, back_rotate=back_rotate, swap_faces=args.swap_faces)
-    ori = pdf.resolve_orientation(args.input, args.orientation, args.rotate_all)
+    try:
+        slots = core.make_slots(n, back_rotate=back_rotate, swap_faces=args.swap_faces)
+    except ValueError as e:
+        sys.stderr.write(f"error: {e}\n")
+        return 2
+
+    try:
+        ori = pdf.resolve_orientation(args.input, args.orientation, args.rotate_all)
+    except (fitz.FileDataError, OSError) as e:
+        sys.stderr.write(f"error: cannot read input PDF: {args.input} ({e})\n")
+        return 2
+    except ValueError as e:
+        sys.stderr.write(f"error: {e}\n")
+        return 2
+
     rotate_all = args.rotate_all
 
     if args.plan:
@@ -109,12 +162,36 @@ def run_split(args) -> int:
         geom_ra = 0 if rotate_all in (90, 270) else rotate_all
         for s in slots:
             half, rot = pdf._geometry(ori, s.face, s.start_end, s.rotate, geom_ra)
-            print(f"  {s.page:>4}  <-  {s.input_index:>4}  {half:<6} {rot}deg")
+            print(f"  {s.page:>4}  <-  {s.input_index + 1:>4}  {half:<6} {rot}deg")
         return 0
 
-    pdf.make_output(
-        args.input, args.output, slots, orientation=ori, rotate_all=rotate_all
-    )
+    try:
+        pdf.make_output(
+            args.input, args.output, slots, orientation=ori, rotate_all=rotate_all
+        )
+    except FileNotFoundError:
+        sys.stderr.write(f"error: output PDF directory does not exist: {args.output}\n")
+        return 2
+    except PermissionError:
+        sys.stderr.write(f"error: cannot write output PDF: {args.output}\n")
+        return 2
+    except fitz.mupdf.FzErrorSystem as e:
+        output_dir = os.path.dirname(args.output) or "."
+        if not os.path.isdir(output_dir):
+            sys.stderr.write(f"error: output PDF directory does not exist: {args.output}\n")
+        else:
+            sys.stderr.write(f"error: cannot write output PDF: {args.output} ({e})\n")
+        return 2
+    except (fitz.FileDataError, OSError) as e:
+        sys.stderr.write(f"error: cannot write output PDF: {args.output} ({e})\n")
+        return 2
+    except RuntimeError as e:
+        sys.stderr.write(f"error: cannot create output PDF: {args.output} ({e})\n")
+        return 2
+    except ValueError as e:
+        sys.stderr.write(f"error: {e}\n")
+        return 2
+
     print(f"wrote {args.output} ({len(slots)} {ori} A4 pages, {sheets} sheets)")
     return 0
 
